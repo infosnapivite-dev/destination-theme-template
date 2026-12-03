@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Lenis from 'lenis';
 import IPhoneFrame from './components/Chassis/IPhoneFrame';
 import OpeningTicketPage from './components/OpeningTicketPage';
-import AirplaneFlightOverlay from './components/AirplaneFlightOverlay';
 import ScrollFlightPath from './components/ScrollFlightPath';
 import HomeSection from './components/HomeSection';
 import SaveTheDateSection from './components/SaveTheDateSection';
@@ -17,7 +16,6 @@ import './styles/iphone-mockup.css';
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('opening'); // 'opening' | 'home'
-  const [isFlying, setIsFlying] = useState(false);
   const [homeContainerEl, setHomeContainerEl] = useState(null);
   const [lenisInstance, setLenisInstance] = useState(null);
   const scrollContainerRef = useRef(null);
@@ -30,9 +28,7 @@ export default function App() {
   }, []);
 
   const handleStartBoarding = () => {
-    // Reveal Home Page immediately and launch concurrent flight overlay over it
     setCurrentPage('home');
-    setIsFlying(true);
   };
 
   // Lenis Smooth Scroll Initialization (Active on both Desktop and Mobile devices)
@@ -42,15 +38,13 @@ export default function App() {
     const lenis = new Lenis({
       wrapper: homeContainerEl,
       content: mainRef.current,
-      duration: 1.2,
+      duration: 2.2,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       orientation: 'vertical',
       gestureOrientation: 'vertical',
       smoothWheel: true,
-      wheelMultiplier: 1.0,
-      touchMultiplier: 1.6,
-      syncTouch: true, // Smooth touch inertia on mobile devices
-      syncTouchLerp: 0.08,
+      wheelMultiplier: 0.55,
+      syncTouch: false, // Use native compositor touch scrolling on mobile for 60/120fps smoothness
       infinite: false,
       autoRaf: true
     });
@@ -83,8 +77,8 @@ export default function App() {
     const handleWindowWheel = (e) => {
       if (!homeContainerEl.contains(e.target)) {
         e.preventDefault();
-        lenisInstance.scrollTo(lenisInstance.targetScroll + e.deltaY * 1.2, {
-          duration: 1.2,
+        lenisInstance.scrollTo(lenisInstance.targetScroll + e.deltaY * 0.55, {
+          duration: 2.2,
           easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
           programmatic: false
         });
@@ -103,20 +97,20 @@ export default function App() {
         <div className="w-full h-full relative overflow-hidden bg-[#0B1B2B]">
           
           {/* Main Content Area */}
-          <AnimatePresence mode="wait">
+          <AnimatePresence>
             {currentPage === 'opening' ? (
               <motion.div
                 key="opening-page"
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.1, ease: 'easeOut' }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
                 style={{
                   transform: 'translate3d(0, 0, 0)',
                   backfaceVisibility: 'hidden',
                   willChange: 'transform, opacity'
                 }}
-                className="w-full h-full inner-app-scroll gpu-accelerated"
+                className="absolute inset-0 z-20 w-full h-full inner-app-scroll gpu-accelerated"
               >
                 <OpeningTicketPage onOpen={handleStartBoarding} />
               </motion.div>
@@ -126,13 +120,8 @@ export default function App() {
                 ref={setContainerRef}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                transition={{ duration: 0.5, ease: 'easeOut' }}
-                style={{
-                  transform: 'translate3d(0, 0, 0)',
-                  backfaceVisibility: 'hidden',
-                  willChange: 'transform, opacity'
-                }}
-                className="w-full h-full inner-app-scroll relative gpu-accelerated"
+                transition={{ duration: 0.25, ease: 'easeOut' }}
+                className="w-full h-full inner-app-scroll relative"
               >
                 {/* Floating Speaker Mute Button (Only visible on Home page, top right) */}
                 <MusicPlayer />
@@ -165,13 +154,6 @@ export default function App() {
                   <ThankYouSection />
                 </main>
               </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Concurrent Airplane Flight Overlay (Flies OVER Home Section at z-index: 50) */}
-          <AnimatePresence>
-            {isFlying && (
-              <AirplaneFlightOverlay onComplete={() => setIsFlying(false)} />
             )}
           </AnimatePresence>
 

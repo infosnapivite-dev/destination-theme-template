@@ -21,10 +21,10 @@ export default function OpeningTicketPage({ onOpen }) {
     setIsTearing(true);
     soundManager.playTearSound();
 
-    // The exact moment ticket tear finishes (600ms), trigger concurrent Home page reveal & flight
+    // Trigger Home page reveal quickly (250ms) so transition feels immediate
     setTimeout(() => {
       onOpen();
-    }, 600);
+    }, 250);
   };
 
   const handleStamp = (e) => {
@@ -48,7 +48,7 @@ export default function OpeningTicketPage({ onOpen }) {
     tearing: {
       y: -50,
       opacity: 0,
-      transition: { duration: 0.6, ease: 'easeOut' }
+      transition: { duration: 0.35, ease: 'easeOut' }
     }
   };
 
@@ -58,7 +58,7 @@ export default function OpeningTicketPage({ onOpen }) {
       y: '100vh',
       rotateZ: -15,
       opacity: 0,
-      transition: { duration: 0.7, ease: 'easeIn' }
+      transition: { duration: 0.45, ease: 'easeIn' }
     }
   };
 
@@ -327,10 +327,8 @@ export default function OpeningTicketPage({ onOpen }) {
         {/* =========================================================================
             PERFORATION TEAR LINE (Perforated cut with side notches)
             ========================================================================= */}
-        <motion.div
-          animate={isTearing ? { opacity: 0 } : { opacity: 1 }}
-          transition={{ duration: 0.3 }}
-          className="relative flex items-center justify-center my-0 z-20"
+        <div
+          className={`relative flex items-center justify-center my-0 z-20 ${isTearing ? 'invisible opacity-0 pointer-events-none' : ''}`}
         >
           {/* Left Notch */}
           <div className="absolute -left-3.5 w-7 h-7 rounded-full bg-[#0B1B2B]" />
@@ -351,7 +349,7 @@ export default function OpeningTicketPage({ onOpen }) {
 
           {/* Right Notch */}
           <div className="absolute -right-3.5 w-7 h-7 rounded-full bg-[#0B1B2B]" />
-        </motion.div>
+        </div>
 
         {/* =========================================================================
             BOTTOM HALF: TICKET STUB (Falls with gravity: y: '100vh', rotateZ: -15)

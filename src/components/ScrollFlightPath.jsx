@@ -12,15 +12,15 @@ import airplaneImg from '../assets/airplane.png';
  */
 export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef, lenis }) {
   const pathRef = useRef(null);
-  const maskPathRef = useRef(null);
+  const trailSvgRef = useRef(null);
   const planeRef = useRef(null);
 
   const [pathD, setPathD] = useState('');
-  const [totalLength, setTotalLength] = useState(1000);
   const [isReady, setIsReady] = useState(false);
 
   // Cached geometry and lookup table to eliminate SVG DOM queries on scroll
-  const totalLengthRef = useRef(1000);
+  const mainHeightRef = useRef(4200);
+  const lastSizeRef = useRef({ w: 0, h: 0 });
   const maxScrollRef = useRef(3000);
   const lutRef = useRef([]); // [{ x, y, angle }]
   const lastProgressRef = useRef(0);
@@ -31,6 +31,19 @@ export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef
 
     const w = mainRef.current.clientWidth || 390;
     const h = mainRef.current.scrollHeight || 4200;
+
+    // Update cached maxScroll
+    const container = scrollContainerRef?.current;
+    if (container) {
+      maxScrollRef.current = Math.max(1, container.scrollHeight - container.clientHeight);
+    }
+
+    // Skip rebuilding path & 800-point LUT if dimensions haven't changed
+    if (lastSizeRef.current.w === w && lastSizeRef.current.h === h) {
+      return;
+    }
+    lastSizeRef.current = { w, h };
+    mainHeightRef.current = h;
 
     const padLeft = Math.max(28, w * 0.08);
     const padRight = w - padLeft;
@@ -44,12 +57,6 @@ export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef
     const thankYouHeight = thankYouEl ? thankYouEl.offsetHeight : (h - thankYouTop);
     const thankYouBottom = thankYouTop + thankYouHeight;
     const endY = Math.max(thankYouTop + 160, thankYouBottom - 45);
-
-    // Update cached maxScroll
-    const container = scrollContainerRef?.current;
-    if (container) {
-      maxScrollRef.current = Math.max(1, container.scrollHeight - container.clientHeight);
-    }
 
     // Sinuous wave waypoints: starting from top-left corner (P0) down through each section
     const waypoints = [
@@ -121,10 +128,12 @@ export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef
       planeRef.current.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${angle.toFixed(2)}deg)`;
     }
 
-    // Reveal active trail mask up to current progress
-    if (maskPathRef.current) {
-      const len = totalLengthRef.current;
-      maskPathRef.current.style.strokeDashoffset = `${len * (1 - clamped)}`;
+    // Reveal active trail up to plane's Y position using lightweight clip-path (avoids heavy SVG mask rasterization on mobile)
+    if (trailSvgRef.current) {
+      const bottomInset = Math.max(0, mainHeightRef.current - y);
+      const clipVal = `inset(0px 0px ${bottomInset.toFixed(1)}px 0px)`;
+      trailSvgRef.current.style.clipPath = clipVal;
+      trailSvgRef.current.style.webkitClipPath = clipVal;
     }
   }, []);
 
@@ -134,9 +143,6 @@ export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef
       const pathEl = pathRef.current;
       const len = pathEl.getTotalLength();
       if (!len || isNaN(len)) return;
-
-      totalLengthRef.current = len;
-      setTotalLength(len);
 
       // Pre-sample 800 points along the path for instant O(1) lookups during scroll
       const samples = [];
@@ -159,11 +165,6 @@ export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef
       }
 
       lutRef.current = samples;
-
-      if (maskPathRef.current) {
-        maskPathRef.current.style.strokeDasharray = `${len} ${len}`;
-        maskPathRef.current.style.strokeDashoffset = `${len * (1 - lastProgressRef.current)}`;
-      }
 
       setIsReady(true);
       updatePlaneTransform(lastProgressRef.current);
@@ -257,38 +258,13 @@ export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef
   return (
     <div
       className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
-      style={{
-        zIndex: 10,
-        transform: 'translate3d(0, 0, 0)',
-        backfaceVisibility: 'hidden',
-        willChange: 'transform'
-      }}
+      style={{ zIndex: 10 }}
     >
       <svg
+        ref={trailSvgRef}
         className="w-full h-full overflow-visible"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <defs>
-          {/* Mask to reveal dotted flight path trail dynamically behind plane */}
-          {pathD && (
-            <mask id="flightTrailMask" maskUnits="userSpaceOnUse">
-              <path
-                ref={maskPathRef}
-                d={pathD}
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth="28"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{
-                  strokeDasharray: `${totalLength} ${totalLength}`,
-                  strokeDashoffset: `${totalLength}`
-                }}
-              />
-            </mask>
-          )}
-        </defs>
-
         {/* 1. Hidden measurement path for getPointAtLength during initial LUT generation */}
         {pathD && (
           <path
@@ -300,7 +276,7 @@ export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef
           />
         )}
 
-        {/* 2. Active Flight Path Trail (ONLY visible behind the moving airplane) */}
+        {/* 2. Active Flight Path Trail (Clipped to plane's Y position without heavy SVG mask) */}
         {pathD && (
           <path
             d={pathD}
@@ -310,7 +286,6 @@ export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef
             strokeDasharray="5 5"
             strokeOpacity="0.9"
             strokeLinecap="round"
-            mask="url(#flightTrailMask)"
           />
         )}
       </svg>
@@ -333,7 +308,7 @@ export default function ScrollFlightPath({ scrollContainerRef, mainRef, lenisRef
           <img
             src={airplaneImg}
             alt="Airplane"
-            className="w-[34px] h-[34px] object-contain pointer-events-none select-none filter drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)] drop-shadow-[0_0_4px_rgba(255,255,255,0.35)]"
+            className="w-[34px] h-[34px] object-contain pointer-events-none select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]"
             style={{
               transform: 'rotate(44.8deg)',
               transformOrigin: 'center center'
